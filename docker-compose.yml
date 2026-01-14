@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # Banco de dados PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: its-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: its
+      POSTGRES_PASSWORD: its_password
+      POSTGRES_DB: its
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U its"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - its-network
+
+  # Backend (Express API)
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: its-api
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/api/.env
+    environment:
+      - DATABASE_URL=postgresql://its:its_password@postgres:5432/its?schema=public
+      - PORT=3001
+      - NODE_ENV=production
+    volumes:
+      - ./apps/api/public/assets/uploads:/app/public/assets/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - its-network
+    command: >
+      sh -c "
+        cd /app &&
+        npx prisma migrate deploy || true &&
+        node dist/index.js
+      "
+
+  # Frontend (Next.js)
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: its-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - apps/web/.env.local
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:3001
+      - NODE_ENV=production
+    depends_on:
+      - api
+    networks:
+      - its-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  its-network:
+    driver: bridge

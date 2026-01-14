@@ -1,0 +1,26 @@
+# Dockerfile para desenvolvimento do Backend
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Instalar dependências
+RUN apk add --no-cache libc6-compat openssl
+
+# Copiar arquivos de dependências
+COPY package.json package-lock.json* ./
+COPY apps/api/package.json ./apps/api/
+
+# Instalar dependências do workspace
+RUN npm install
+
+# Copiar código (será sobrescrito pelo volume, mas necessário para build inicial)
+COPY apps/api ./apps/api
+
+WORKDIR /app/apps/api
+
+# Gerar Prisma Client
+RUN npx prisma generate || true
+
+EXPOSE 3001
+
+CMD ["npm", "run", "dev"]

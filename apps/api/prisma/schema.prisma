@@ -1,0 +1,197 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Configuração do seed
+// Execute: npm run db:seed
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  name          String
+  email         String   @unique
+  password      String
+  profileId     Int      @map("profile_id")
+  apiToken      String?  @map("api_token")
+  rememberToken String?  @map("remember_token")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  profile        Profile          @relation(fields: [profileId], references: [id])
+  telas          Tela[]
+  UsersHasPracas UsersHasPracas[]
+
+  @@map("users")
+}
+
+model Profile {
+  id   Int     @id @default(autoincrement())
+  name String
+
+  users       User[]
+  permissions PermissionProfile[]
+
+  @@map("profiles")
+}
+
+model Permission {
+  id   Int    @id @default(autoincrement())
+  name String
+
+  profiles PermissionProfile[]
+
+  @@map("permissions")
+}
+
+model PermissionProfile {
+  permissionId Int @map("permission_id")
+  profileId    Int @map("profile_id")
+
+  permission Permission @relation(fields: [permissionId], references: [id])
+  profile    Profile    @relation(fields: [profileId], references: [id])
+
+  @@id([permissionId, profileId])
+  @@map("permission_profile")
+}
+
+model Estado {
+  id    Int    @id @default(autoincrement())
+  nome  String
+  sigla String @unique
+
+  cidades Cidade[]
+
+  @@map("estados")
+}
+
+model Cidade {
+  id        Int     @id @default(autoincrement())
+  nome      String
+  estadoId  Int     @map("estado_id")
+  latitude  String?
+  longitude String?
+
+  estado Estado @relation(fields: [estadoId], references: [id])
+  Praca  Praca[]
+
+  @@map("cidades")
+}
+
+model Praca {
+  id       Int    @id @default(autoincrement())
+  cidadeId Int    @map("cidade_id")
+  praca    String
+  status   Int    @default(1)
+
+  cidade  Cidade           @relation(fields: [cidadeId], references: [id])
+  users   UsersHasPracas[]
+  programas Programa[]
+
+  @@map("pracas")
+}
+
+model UsersHasPracas {
+  id      Int   @id @default(autoincrement())
+  userId  Int   @map("user_id")
+  pracaId Int   @map("praca_id")
+
+  user  User  @relation(fields: [userId], references: [id])
+  praca Praca @relation(fields: [pracaId], references: [id])
+
+  @@map("users_has_pracas")
+}
+
+model Programa {
+  id            Int      @id @default(autoincrement())
+  pracaId       Int      @map("praca_id")
+  nome          String
+  nomeAbreviado String?  @map("nome_abreviado")
+  status        Int      @default(1)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  praca Praca  @relation(fields: [pracaId], references: [id])
+  telas Tela[]
+  bases Base[]
+
+  @@map("programas")
+}
+
+model Base {
+  id          Int    @id @default(autoincrement())
+  programaId  Int    @map("programa_id")
+  nome        String
+  alinhamento String @default("left") // left, right, center
+
+  programa Programa @relation(fields: [programaId], references: [id])
+
+  @@map("bases")
+}
+
+model Menu {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  modelos     Modelo[]
+  telaModelos TelaModelo[]
+
+  @@map("menus")
+}
+
+model Modelo {
+  id      Int     @id @default(autoincrement())
+  menuId  Int     @default(1) @map("menu_id")
+  nome    String?
+  slug    String?
+  esquema String? @db.Text
+  imagem  String?
+
+  menu Menu @relation(fields: [menuId], references: [id])
+
+  @@map("modelos")
+}
+
+model Tela {
+  id           Int       @id @default(autoincrement())
+  programaId   Int       @map("programa_id")
+  userId       Int       @map("user_id")
+  dataExibicao DateTime  @map("data_exibicao")
+  ativa        Int       @default(0)
+  preview      Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  programa Programa     @relation(fields: [programaId], references: [id])
+  usuario  User         @relation(fields: [userId], references: [id])
+  modelos  TelaModelo[]
+
+  @@map("telas")
+}
+
+model TelaModelo {
+  id        Int       @id @default(autoincrement())
+  telaId    Int       @map("tela_id")
+  menuId    Int       @map("menu_id")
+  ordem     Int?
+  dados     String?   @db.Text
+  ativo     Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  tela Tela @relation(fields: [telaId], references: [id])
+  menu Menu @relation(fields: [menuId], references: [id])
+
+  @@map("tela_modelos")
+}

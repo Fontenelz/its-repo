@@ -1,0 +1,24 @@
+# Dockerfile para desenvolvimento do Frontend
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Instalar dependências
+RUN apk add --no-cache libc6-compat openssl
+
+# Copiar arquivos de dependências
+COPY package.json package-lock.json* ./
+COPY apps/web/package.json ./apps/web/
+
+# Instalar dependências do workspace
+RUN npm install
+
+# Copiar código
+COPY apps/web ./apps/web
+
+WORKDIR /app/apps/web
+
+EXPOSE 3000
+
+CMD ["npm", "run", "dev"]
+

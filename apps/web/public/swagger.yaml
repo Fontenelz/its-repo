@@ -1,0 +1,754 @@
+openapi: 3.0.3
+info:
+  title: ITS - Sistema de Gerenciamento de Telas API
+  description: |
+    API REST para o sistema de gerenciamento de telas de exibição.
+    
+    ## Autenticação
+    A maioria das rotas requer autenticação via NextAuth.js. Use as credenciais para obter uma sessão válida.
+    
+    ## Base URL
+    - Desenvolvimento: `http://localhost:3000`
+    - Produção: `https://its.mirante.com.br`
+  version: 2.0.0
+  contact:
+    name: Suporte ITS
+    email: suporte@its.mirante.com.br
+
+servers:
+  - url: http://localhost:3000
+    description: Servidor de desenvolvimento
+  - url: https://its.mirante.com.br
+    description: Servidor de produção
+
+tags:
+  - name: Autenticação
+    description: Rotas de autenticação e sessão
+  - name: Telas
+    description: Gerenciamento de telas de exibição
+  - name: Social
+    description: Integração com redes sociais e mensagens
+  - name: Mídias
+    description: Upload e gerenciamento de mídias
+  - name: Bases
+    description: Gerenciamento de bases de vídeo
+
+paths:
+  # ==================== AUTENTICAÇÃO ====================
+  /api/auth/signout:
+    post:
+      tags:
+        - Autenticação
+      summary: Fazer logout
+      description: Encerra a sessão do usuário atual
+      security:
+        - cookieAuth: []
+      responses:
+        '302':
+          description: Redireciona para página de login
+        '401':
+          description: Não autenticado
+
+  # ==================== TELAS ====================
+  /api/tela:
+    get:
+      tags:
+        - Telas
+      summary: Obter tela ativa
+      description: Retorna os dados da tela ativa para exibição
+      responses:
+        '200':
+          description: Dados da tela ativa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelaAtiva'
+              example:
+                programa:
+                  id: 1
+                  nome: "Programa Principal"
+                  nomeAbreviado: "PP"
+                  midia:
+                    poster: "http://localhost:3000/assets/uploads/programa/1/programa.png"
+                    video: null
+                itens:
+                  - id: 1
+                    slug: "texto"
+                    midia: "http://localhost:3000/assets/uploads/vinhetas/1/texto.webm"
+                    modelos:
+                      - id: 1
+                        menu_id: 1
+                        dados:
+                          modelo: "editor-texto"
+                          form:
+                            texto: "Bem-vindo"
+        '404':
+          description: Nenhuma tela ativa encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Telas
+      summary: Criar nova tela
+      description: Cria uma nova tela de exibição (requer autenticação)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - programaId
+                - dataExibicao
+              properties:
+                programaId:
+                  type: integer
+                  description: ID do programa
+                  example: 1
+                dataExibicao:
+                  type: string
+                  format: date-time
+                  description: Data de exibição da tela
+                  example: "2024-01-15T10:00:00Z"
+                ativa:
+                  type: integer
+                  enum: [0, 1]
+                  default: 0
+                  description: Se a tela está ativa (1) ou não (0)
+                preview:
+                  type: integer
+                  enum: [0, 1]
+                  default: 0
+                  description: Se é tela de preview (1) ou não (0)
+      responses:
+        '200':
+          description: Tela criada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tela'
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Não autenticado
+        '500':
+          description: Erro ao criar tela
+
+  /api/tela/preview:
+    get:
+      tags:
+        - Telas
+      summary: Obter tela preview
+      description: Retorna os dados da tela preview para visualização
+      responses:
+        '200':
+          description: Dados da tela preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelaAtiva'
+        '404':
+          description: Nenhuma tela preview encontrada
+
+  /api/tela/social:
+    get:
+      tags:
+        - Telas
+        - Social
+      summary: Obter dados sociais de uma tela
+      description: Busca dados sociais (mensagens) de uma tela específica
+      parameters:
+        - name: tela_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: ID da tela
+      responses:
+        '200':
+          description: Lista de dados sociais
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SocialData'
+        '400':
+          description: tela_id é obrigatório
+
+  /api/tela/{id}:
+    put:
+      tags:
+        - Telas
+      summary: Atualizar tela
+      description: Atualiza os dados de uma tela existente (requer autenticação)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID da tela
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                programaId:
+                  type: integer
+                dataExibicao:
+                  type: string
+                  format: date-time
+                ativa:
+                  type: integer
+                  enum: [0, 1]
+                preview:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        '200':
+          description: Tela atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tela'
+        '401':
+          description: Não autenticado
+        '404':
+          description: Tela não encontrada
+
+  /api/tela/{id}/ativar:
+    post:
+      tags:
+        - Telas
+      summary: Ativar tela
+      description: Ativa uma tela (desativa todas as outras) - requer autenticação
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID da tela
+      responses:
+        '200':
+          description: Tela ativada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '401':
+          description: Não autenticado
+        '404':
+          description: Tela não encontrada
+
+  /api/tela/{id}/desativar:
+    post:
+      tags:
+        - Telas
+      summary: Desativar tela
+      description: Desativa uma tela - requer autenticação
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID da tela
+      responses:
+        '200':
+          description: Tela desativada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '401':
+          description: Não autenticado
+        '404':
+          description: Tela não encontrada
+
+  # ==================== SOCIAL ====================
+  /api/social:
+    get:
+      tags:
+        - Social
+      summary: Buscar tweets por hashtag
+      description: Busca tweets recentes usando a hashtag fornecida via Twitter API v2
+      parameters:
+        - name: hashtag
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Hashtag para buscar (sem o #)
+          example: "brasil"
+      responses:
+        '200':
+          description: Lista de tweets encontrados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tweet'
+        '400':
+          description: Hashtag é obrigatória
+        '500':
+          description: Erro ao buscar tweets
+
+  /api/social/save:
+    post:
+      tags:
+        - Social
+      summary: Salvar mensagens sociais
+      description: Salva mensagens sociais em um modelo de tela - requer autenticação
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - messages
+              properties:
+                id:
+                  type: integer
+                  description: ID do modelo de tela
+                  example: 1
+                messages:
+                  type: array
+                  description: Array de mensagens sociais
+                  items:
+                    type: object
+      responses:
+        '200':
+          description: Mensagens salvas com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '400':
+          description: ID e mensagens são obrigatórios
+        '401':
+          description: Não autenticado
+        '404':
+          description: Modelo não encontrado
+
+  /api/social/delete:
+    post:
+      tags:
+        - Social
+      summary: Deletar mensagens sociais
+      description: Remove mensagens sociais de um modelo - requer autenticação
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - messages
+              properties:
+                id:
+                  type: integer
+                  description: ID do modelo de tela
+                messages:
+                  type: array
+                  description: Array de IDs das mensagens a deletar
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Mensagens deletadas com sucesso
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Não autenticado
+        '404':
+          description: Modelo não encontrado
+
+  /api/social/edit/{id}:
+    post:
+      tags:
+        - Social
+      summary: Editar mensagem social
+      description: Edita uma mensagem social específica - requer autenticação
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID do modelo de tela
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - messageId
+                - message
+              properties:
+                messageId:
+                  type: string
+                  description: ID da mensagem a editar
+                message:
+                  type: object
+                  description: Dados atualizados da mensagem
+      responses:
+        '200':
+          description: Mensagem editada com sucesso
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Não autenticado
+        '404':
+          description: Modelo não encontrado
+
+  # ==================== MÍDIAS ====================
+  /api/midias:
+    post:
+      tags:
+        - Mídias
+      summary: Listar mídias
+      description: Lista mídias disponíveis por tipo e programa - requer autenticação
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tipo
+                - programa_id
+              properties:
+                tipo:
+                  type: string
+                  enum: [vinhetas, bases, tempo, programa]
+                  description: Tipo de mídia
+                  example: "vinhetas"
+                programa_id:
+                  type: integer
+                  description: ID do programa
+                  example: 1
+      responses:
+        '200':
+          description: Lista de mídias
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tipo:
+                    type: string
+                  programa_id:
+                    type: integer
+                  midias:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Media'
+        '400':
+          description: tipo e programa_id são obrigatórios
+        '401':
+          description: Não autenticado
+
+  /api/midias/cadastrar:
+    post:
+      tags:
+        - Mídias
+      summary: Upload de mídia
+      description: Faz upload de uma mídia (vídeo, imagem) - requer autenticação
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - tipo
+                - programa_id
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Arquivo a ser enviado
+                tipo:
+                  type: string
+                  enum: [vinhetas, bases, tempo, programa]
+                  description: Tipo de mídia
+                programa_id:
+                  type: string
+                  description: ID do programa
+      responses:
+        '200':
+          description: Mídia enviada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  url:
+                    type: string
+                    description: URL da mídia enviada
+                  nome:
+                    type: string
+                    description: Nome do arquivo
+                  tipo:
+                    type: string
+                  programa_id:
+                    type: string
+        '400':
+          description: file, tipo e programa_id são obrigatórios
+        '401':
+          description: Não autenticado
+        '500':
+          description: Erro ao fazer upload
+
+  # ==================== BASES ====================
+  /api/bases:
+    get:
+      tags:
+        - Bases
+      summary: Listar bases
+      description: Lista bases disponíveis filtradas por posição e programa
+      parameters:
+        - name: posicao
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [left, right, center]
+          description: Posição da base
+          example: "left"
+        - name: programa_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: ID do programa
+          example: 1
+      responses:
+        '200':
+          description: Lista de bases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Base'
+        '400':
+          description: Posição inválida ou programa_id obrigatório
+
+# ==================== COMPONENTS ====================
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: next-auth.session-token
+      description: Cookie de sessão do NextAuth.js
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Mensagem de erro
+      example:
+        error: "Erro ao processar requisição"
+
+    Tela:
+      type: object
+      properties:
+        id:
+          type: integer
+        programaId:
+          type: integer
+        userId:
+          type: integer
+        dataExibicao:
+          type: string
+          format: date-time
+        ativa:
+          type: integer
+          enum: [0, 1]
+        preview:
+          type: integer
+          enum: [0, 1]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TelaAtiva:
+      type: object
+      properties:
+        programa:
+          type: object
+          properties:
+            id:
+              type: integer
+            nome:
+              type: string
+            nomeAbreviado:
+              type: string
+            midia:
+              type: object
+              properties:
+                poster:
+                  type: string
+                video:
+                  type: string
+                  nullable: true
+        itens:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              slug:
+                type: string
+              midia:
+                type: string
+              modelos:
+                type: array
+                items:
+                  type: object
+
+    SocialData:
+      type: object
+      properties:
+        id:
+          type: integer
+        menu_id:
+          type: integer
+        menu:
+          type: object
+        modelo:
+          type: string
+        itens:
+          type: array
+          items:
+            type: object
+
+    Tweet:
+      type: object
+      properties:
+        id:
+          type: string
+          description: ID do tweet
+        texto:
+          type: string
+          description: Texto do tweet
+        usuario:
+          type: string
+          description: ID do usuário
+        usuario_nome:
+          type: string
+          description: Nome do usuário
+        usuario_foto:
+          type: string
+          description: URL da foto do usuário
+        usuario_foto_min:
+          type: string
+        cidade:
+          type: string
+          nullable: true
+        midia:
+          type: string
+        tem_video:
+          type: boolean
+        tem_foto:
+          type: boolean
+        thumb_video:
+          type: string
+          nullable: true
+        twitter:
+          type: boolean
+        aprovado:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        metrics:
+          type: object
+
+    Media:
+      type: object
+      properties:
+        nome:
+          type: string
+          description: Nome do arquivo
+        tamanho:
+          type: integer
+          description: Tamanho em bytes
+        modificado:
+          type: string
+          format: date-time
+        url:
+          type: string
+          description: URL completa do arquivo
+
+    Base:
+      type: object
+      properties:
+        id:
+          type: integer
+        nome:
+          type: string
+        programaId:
+          type: integer
+        alinhamento:
+          type: string
+          enum: [left, right, center]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+

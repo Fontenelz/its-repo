@@ -1,0 +1,103 @@
+version: '3.8'
+
+services:
+  # Banco de dados PostgreSQL (Desenvolvimento)
+  postgres:
+    image: postgres:15-alpine
+    container_name: its-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: its
+      POSTGRES_PASSWORD: its_password
+      POSTGRES_DB: its
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U its"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - its-network-dev
+
+  # Backend (Express API) - Desenvolvimento
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.dev
+    container_name: its-api-dev
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/api/.env
+    environment:
+      - DATABASE_URL=postgresql://its:its_password@postgres:5432/its?schema=public
+      - PORT=3001
+      - NODE_ENV=development
+      - FRONTEND_URL=http://localhost:3000
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./apps/api/public/assets/uploads:/app/apps/api/public/assets/uploads
+    working_dir: /app/apps/api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - its-network-dev
+    command: npm run dev
+
+  # Frontend (Next.js) - Desenvolvimento
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.dev
+    container_name: its-web-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - apps/web/.env.local
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
+      - NODE_ENV=development
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/web/.next
+    working_dir: /app/apps/web
+    depends_on:
+      - api
+    networks:
+      - its-network-dev
+    command: npm run dev
+
+  # Prisma Studio (para desenvolvimento)
+  prisma-studio:
+    image: node:18-alpine
+    container_name: its-prisma-studio
+    working_dir: /app/apps/api
+    command: sh -c "npm install -g prisma && npx prisma studio --hostname 0.0.0.0 --port 5555"
+    ports:
+      - "5555:5555"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - DATABASE_URL=postgresql://its:its_password@postgres:5432/its?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - its-network-dev
+
+volumes:
+  postgres_dev_data:
+    driver: local
+
+networks:
+  its-network-dev:
+    driver: bridge
